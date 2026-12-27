@@ -47,7 +47,15 @@ const EMOJI_LIST = [
   "🤨","🤓","🥸","🥳","😭","😮‍💨","😤","🤬","🤯","🥶",
   "😱","🫣","🫡","🤔","🤭","🤫","🫠","💋","🫦","🧠",
   "💪","🫶","👍","👎","🖕","✌️","🤞","🫰","🤘","🫵",
-  "🤌","🐻","🐼","🐻‍❄️","🐔","🦍","🍌","🍆","🍑",
+  "🤌","🐻","🐼","🐻‍❄️","🐔","🦍","🍌","🍆","🍑","🍒",
+  "🥵","👅","💦","🔞","🌭","🥒","🥚","🤏","🙈","🌚",
+  "🐍","🐓","🐷","🐐","🤮","🥱","🧻","🚽","🪦","🗿",
+]
+
+// Teasing combos: sent as one reaction (the server stores the reaction as plain text)
+const EMOJI_COMBOS = [
+  "🍆💦","👉👌","🍆🍑","👅🍑","🤏🍆","✊💦",
+  "🍑💨","🖕😘","🫵🤡","🧠❌","😭🧻","💩👑",
 ]
 
 const STAR_PATH = "M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"
@@ -1480,7 +1488,7 @@ export default function GameTable({
       style={{ width: scorePanelWidth }}
     >
       <div className="flex items-center justify-between gap-3 px-[18px] py-4 border-b border-bp-border">
-        <h2 id="score-title" className="m-0 font-display font-bold text-base whitespace-nowrap">{t("scoreTable")}</h2>
+        <h2 id="score-title" className="m-0 font-display font-bold text-base whitespace-nowrap">{t(scoreView === "chart" ? "scoreChart" : "scoreTable")}</h2>
         <span className="flex items-center gap-1.5">
           {scoreViewButton}
           <button
@@ -1595,7 +1603,7 @@ export default function GameTable({
     return (
       <div
         key={reaction.key}
-        className={`absolute left-1/2 pointer-events-none z-20 ${sizeClass} ${down ? "reaction-float-down" : "reaction-float"}`}
+        className={`absolute left-1/2 whitespace-nowrap pointer-events-none z-20 ${sizeClass} ${down ? "reaction-float-down" : "reaction-float"}`}
         style={down ? { bottom: "-10px" } : { top: "-10px" }}
       >
         {reaction.emoji}
@@ -1824,10 +1832,15 @@ export default function GameTable({
               {showMobileEmojiPanel && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowMobileEmojiPanel(false)} />
-                  <div className="absolute bottom-full right-0 mb-2 z-20 bg-bp-surface2 border border-bp-strong rounded-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] w-56">
-                    <div className="grid grid-cols-6 gap-1">
+                  <div className="absolute bottom-full right-0 mb-2 z-20 bg-bp-surface2 border border-bp-strong rounded-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] w-[min(344px,calc(100vw-32px))]">
+                    <div className="grid grid-cols-9 gap-y-1">
                       {EMOJI_LIST.map(emoji => (
                         <button key={emoji} type="button" onClick={() => { onSendReaction(emoji); setShowMobileEmojiPanel(false) }} className="text-xl hover:scale-125 active:scale-125 transition-transform text-center">{emoji}</button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-6 gap-y-1 mt-2 pt-2 border-t border-bp-border">
+                      {EMOJI_COMBOS.map(emoji => (
+                        <button key={emoji} type="button" onClick={() => { onSendReaction(emoji); setShowMobileEmojiPanel(false) }} className="text-base whitespace-nowrap active:scale-125 transition-transform text-center">{emoji}</button>
                       ))}
                     </div>
                   </div>
@@ -1855,7 +1868,7 @@ export default function GameTable({
         {safeGameData.scoreTable && safeGameData.scoreTable.length > 0 && (
           <section aria-labelledby="mscore-title" className="bg-bp-surface border border-bp-border rounded-[20px] overflow-hidden">
             <div className="flex justify-between items-center px-3.5 py-3 border-b border-bp-border">
-              <h2 id="mscore-title" className="m-0 font-display font-bold text-[15px]">{t("scoreTable")}</h2>
+              <h2 id="mscore-title" className="m-0 font-display font-bold text-[15px]">{t(scoreView === "chart" ? "scoreChart" : "scoreTable")}</h2>
               {scoreViewButton}
             </div>
             {scoreView === "chart"
@@ -2053,10 +2066,15 @@ export default function GameTable({
             {showWebEmojiPanel && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setShowWebEmojiPanel(false)} />
-                <div className="absolute bottom-[64px] left-1/2 -translate-x-1/2 z-20 bg-bp-surface2 border border-bp-strong rounded-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] w-[440px]">
-                  <div className="grid grid-cols-10 gap-1">
+                <div className="absolute bottom-[64px] left-1/2 -translate-x-1/2 z-20 bg-bp-surface2 border border-bp-strong rounded-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] w-[560px]">
+                  <div className="grid [grid-template-columns:repeat(14,minmax(0,1fr))] gap-1">
                     {EMOJI_LIST.map(emoji => (
-                      <button key={emoji} type="button" onClick={() => { onSendReaction(emoji); setShowWebEmojiPanel(false) }} className="text-2xl rounded-lg p-1 hover:bg-bp-surface3 transition-colors text-center">{emoji}</button>
+                      <button key={emoji} type="button" onClick={() => { onSendReaction(emoji); setShowWebEmojiPanel(false) }} className="text-2xl rounded-lg p-0.5 hover:bg-bp-surface3 transition-colors text-center">{emoji}</button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-6 gap-1 mt-1.5 pt-1.5 border-t border-bp-border">
+                    {EMOJI_COMBOS.map(emoji => (
+                      <button key={emoji} type="button" onClick={() => { onSendReaction(emoji); setShowWebEmojiPanel(false) }} className="text-[22px] whitespace-nowrap rounded-lg p-0.5 hover:bg-bp-surface3 transition-colors text-center">{emoji}</button>
                     ))}
                   </div>
                 </div>

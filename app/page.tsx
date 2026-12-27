@@ -6,16 +6,15 @@ import { useLocale } from "@/lib/locale-context"
 
 export default function Home() {
   const { t } = useLocale()
-  const steps = [
-    { n: "01", title: t("step1Title"), desc: t("step1Desc") },
-    { n: "02", title: t("step2Title"), desc: t("step2Desc") },
-    { n: "03", title: t("step3Title"), desc: t("step3Desc") },
-  ]
+  // Both tiles share one size; a long single word ("Присоединиться") needs a smaller one to stay inside the tile
+  const tileTitleSize = t("homeJoinTable").split(" ").some((w) => w.length > 12)
+    ? "text-[clamp(18px,6vw,24px)] md:text-[22px]"
+    : "text-2xl md:text-[26px]"
 
   return (
     <div className="flex-1 flex flex-col">
-      {/* Mobile: equal rows above and below keep the buttons in the vertical center of the screen */}
-      <section className="flex-1 md:flex-none w-full max-w-[1280px] mx-auto px-4 pt-10 pb-8 md:px-8 md:pt-9 md:pb-14 grid grid-rows-[1fr_auto_1fr] md:flex md:flex-col gap-7">
+      {/* Mobile: equal rows above and below keep the buttons in the vertical center of the screen. Desktop: the block sits slightly above the center (free space split 1:2) */}
+      <section className="flex-1 w-full max-w-[1280px] mx-auto px-4 pt-10 pb-8 md:px-8 md:py-3 grid grid-rows-[1fr_auto_1fr] md:flex md:flex-col md:before:content-[''] md:before:flex-[1] md:after:content-[''] md:after:flex-[2] gap-7">
         <h1 className="m-0 self-start font-display font-extrabold text-[clamp(44px,14vw,60px)] md:text-[clamp(56px,9vw,136px)] leading-[0.92] tracking-[-0.03em]">
           {t("heroLine1")}
           <br />
@@ -31,7 +30,7 @@ export default function Home() {
               <span className="font-mono text-[11px] md:text-xs tracking-[0.12em] uppercase">{t("homeNewGame")}</span>
               <ArrowRight size={22} />
             </span>
-            <span className="font-display font-bold text-2xl md:text-[26px] tracking-[-0.01em]">{t("homeCreateTable")}</span>
+            <span className={`font-display font-bold tracking-[-0.01em] ${tileTitleSize}`}>{t("homeCreateTable")}</span>
           </Link>
           <Link
             href="/join-game"
@@ -41,24 +40,8 @@ export default function Home() {
               <span className="font-mono text-[11px] md:text-xs tracking-[0.12em] uppercase text-bp-muted">{t("homeHaveTableId")}</span>
               <ArrowRight size={22} className="text-bp-accent" />
             </span>
-            <span className="font-display font-bold text-2xl md:text-[26px] tracking-[-0.01em]">{t("homeJoinTable")}</span>
+            <span className={`font-display font-bold tracking-[-0.01em] ${tileTitleSize}`}>{t("homeJoinTable")}</span>
           </Link>
-        </div>
-      </section>
-
-      {/* How it works — desktop only */}
-      <section aria-labelledby="how" className="hidden md:block bg-bp-band border-y border-bp-border">
-        <div className="max-w-[1280px] mx-auto px-8 py-14 flex flex-col gap-7">
-          <h2 id="how" className="m-0 font-display font-bold text-[28px] tracking-[-0.01em]">{t("howItWorks")}</h2>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4">
-            {steps.map((s) => (
-              <div key={s.n} className="bg-bp-surface border border-bp-border rounded-[20px] p-6 flex flex-col gap-3">
-                <span className="font-mono text-[13px] text-bp-accent">{s.n}</span>
-                <span className="font-display font-bold text-xl">{s.title}</span>
-                <span className="text-[15px] leading-normal text-bp-muted">{s.desc}</span>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
     </div>

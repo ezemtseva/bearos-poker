@@ -74,10 +74,13 @@ export default function JoinGameClient() {
         onSubmit={handleJoinGame}
         className="w-full max-w-[520px] bg-bp-surface border border-bp-border rounded-3xl px-5 py-6 md:px-8 md:py-9 flex flex-col gap-6 md:gap-7"
       >
-        <h1 className="m-0 font-display font-extrabold text-[40px] md:text-[clamp(36px,5vw,52px)] leading-[0.98] tracking-[-0.03em]">
+        {/* A long word ("Присоединиться") gets a smaller size so that it fits the card on one line */}
+        <h1 className={`m-0 font-display font-extrabold leading-[0.98] tracking-[-0.03em] ${
+          t("joinTitle").length > 10 ? "text-[clamp(20px,7vw,40px)]" : "text-[40px] md:text-[clamp(36px,5vw,52px)]"
+        }`}>
           {t("joinTitle")}
           <br />
-          <span className="text-bp-accent">{t("titleTable")}</span>
+          <span className="text-bp-accent">{t("joinTitleTable")}</span>
         </h1>
         <div className="flex flex-col gap-2.5">
           <label htmlFor="tableId" className="bp-label">
