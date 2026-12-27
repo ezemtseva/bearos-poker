@@ -21,13 +21,8 @@ const TABLE_SKINS = [
   { id: "charcoal", label: "Charcoal", type: "color", value: "#3a3f4b" },
   { id: "krug", label: "Krug", type: "image", value: "/table-skins/krug.jpg" },
   { id: "modniy_luk", label: "Shopping Modniy Look", type: "image", value: "/table-skins/modniy_luk.jpg" },
-  { id: "chechnia", label: "Chechnia", type: "image", value: "/table-skins/chechnia.png" },
   { id: "verstalibin", label: "Verstalibin", type: "image", value: "/table-skins/verstalibin.jpeg" },
-  { id: "tatarstan", label: "Tatarstan", type: "image", value: "/table-skins/tatarstan.png" },
-  { id: "vovan", label: "Vovan", type: "image", value: "/table-skins/vovan.png" },
-  { id: "kichigin", label: "Kichigin", type: "image", value: "/table-skins/kichigin.jpg" },
   { id: "wbb", label: "WBB", type: "image", value: "/table-skins/wbb.jpg" },
-  { id: "monaco", label: "Monaco", type: "image", value: "/table-skins/monaco.png" },
   { id: "erekb", label: "Erekb", type: "image", value: "/table-skins/erekb.png" },
 ] as const
 
@@ -69,8 +64,6 @@ const CARD_BACK_SKINS = [
   { id: "modniy_luk_back", label: "Modniy Look", type: "image", value: "/table-skins/backside_modniy_luk.jpg" },
   { id: "russel", label: "Russel", type: "image", value: "/table-skins/russel.jpeg" },
   { id: "mucuraev", label: "Mucuraev", type: "image", value: "/table-skins/mucuraev.png" },
-  { id: "lavazza", label: "Lavazza", type: "image", value: "/table-skins/lavazza.png" },
-  { id: "echpochmak", label: "Echpochmak", type: "image", value: "/table-skins/echpochmak.png" },
   { id: "wbbr", label: "WBBR", type: "image", value: "/table-skins/wbbr.png" },
 ] as const
 
@@ -84,11 +77,18 @@ function readBetBlink(): boolean {
 }
 
 function readTableSkin(): string {
-  try { return localStorage.getItem("tableSkin") || "bearos" } catch { return "bearos" }
+  try {
+    const id = localStorage.getItem("tableSkin")
+    // A saved skin that was removed from the list falls back to the default one
+    return id && (id === "custom_table" || TABLE_SKINS.some((s) => s.id === id)) ? id : "bearos"
+  } catch { return "bearos" }
 }
 
 function readCardBackSkin(): string {
-  try { return localStorage.getItem("cardBackSkin") || "black" } catch { return "black" }
+  try {
+    const id = localStorage.getItem("cardBackSkin")
+    return id && (id === "custom_card" || CARD_BACK_SKINS.some((s) => s.id === id)) ? id : "black"
+  } catch { return "black" }
 }
 
 function readRoomSkin(): string {

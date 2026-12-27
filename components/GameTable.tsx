@@ -9,13 +9,14 @@ import PlayingCard from "./PlayingCard"
 import { useToast } from "@/hooks/use-toast"
 import GameResultsDialog from "./GameResultsDialog"
 import PokerCardDialog from "./PokerCardDialog"
+import ScoreChart from "./ScoreChart"
 // Add this at the top of the file, after the imports
 import { useMemo } from "react"
 // Add the import for ConfigureGameDialog near the top with other imports
 import ConfigureGameDialog, { GameConfigFields, type GameLength } from "./ConfigureGameDialog"
 // Add this import at the top with other imports
 import { useSound } from "@/hooks/use-sound"
-import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, SlidersHorizontal, Minus, Plus, Link2, Copy, ArrowRight } from "lucide-react"
+import { LineChart, Table2, SlidersHorizontal, Minus, Plus, Link2, Copy, ArrowRight } from "lucide-react"
 import { TABLE_SKINS, SEAT_SKINS } from "./SettingsPanel"
 import { useSession } from "next-auth/react"
 import { useViewport } from "@/hooks/use-viewport"
@@ -148,19 +149,18 @@ export default function GameTable({
   const [showSuitPickerDialog, setShowSuitPickerDialog] = useState(false)
   const [lastKnownBettingPlayer, setLastKnownBettingPlayer] = useState<string>("Waiting for players...")
   const [stableBettingUI, setStableBettingUI] = useState<boolean>(false)
-  const [scoreTableExpanded, setScoreTableExpanded] = useState(() => {
-    try { const v = localStorage.getItem("scoreTableExpanded"); return v !== null ? v === "true" : true } catch { return true }
-  })
   const [showScoreSettings, setShowScoreSettings] = useState(false)
+  // Score table shown as a table or as a chart of points by round
+  const [scoreView, setScoreView] = useState<"table" | "chart">(() => {
+    try { return localStorage.getItem("scoreTableView") === "chart" ? "chart" : "table" } catch { return "table" }
+  })
   const [mobileNamePopup, setMobileNamePopup] = useState<string | null>(null)
   const [showWebEmojiPanel, setShowWebEmojiPanel] = useState(false)
   const [elapsedTime, setElapsedTime] = useState("0:00")
   const gameStartTimeRef = useRef<number | null>(null)
-  const [scoreTablePlayerCount, setScoreTablePlayerCount] = useState(() => {
-    try { const v = localStorage.getItem("scoreTablePlayerCount"); return v !== null ? Number(v) : (players.length || 1) } catch { return players.length || 1 }
-  })
-  const [scoreTablePosition, setScoreTablePosition] = useState<"left" | "right" | "bottom">(() => {
-    try { const v = localStorage.getItem("scoreTablePosition"); return (v as "left" | "right" | "bottom") || "left" } catch { return "left" }
+  const [scoreTablePosition, setScoreTablePosition] = useState<"left" | "right">(() => {
+    // Anything but "right" is left, including "bottom" saved before that option was removed
+    try { return localStorage.getItem("scoreTablePosition") === "right" ? "right" : "left" } catch { return "left" }
   })
   const [showMobileEmojiPanel, setShowMobileEmojiPanel] = useState(false)
   const [activeReactions, setActiveReactions] = useState<Map<string, { emoji: string; key: number }>>(new Map())
@@ -249,16 +249,8 @@ export default function GameTable({
   }, [gameStarted])
 
   // Persist score table settings to localStorage
-  useEffect(() => { try { localStorage.setItem("scoreTableExpanded", String(scoreTableExpanded)) } catch {} }, [scoreTableExpanded])
-  useEffect(() => { try { localStorage.setItem("scoreTablePlayerCount", String(scoreTablePlayerCount)) } catch {} }, [scoreTablePlayerCount])
+  useEffect(() => { try { localStorage.setItem("scoreTableView", scoreView) } catch {} }, [scoreView])
   useEffect(() => { try { localStorage.setItem("scoreTablePosition", scoreTablePosition) } catch {} }, [scoreTablePosition])
-
-  // Auto-expand visible player count when new players join
-  useEffect(() => {
-    if (players.length > scoreTablePlayerCount) {
-      setScoreTablePlayerCount(players.length)
-    }
-  }, [players.length])
 
   // Track emoji reactions from other players.
   // The first state seen is a baseline (old reactions aren't replayed on load); after that any new
@@ -1266,6 +1258,39 @@ export default function GameTable({
     </>
   )
 
+  // Desktop bet block outside your betting turn: a hint until you bet, then "bet / taken" as a diagonal fraction
+  const renderBetSummary = () => {
+    const myBet = currentPlayer?.bet ?? null
+    const myWins = currentPlayer?.roundWins ?? 0
+    const labelClass = "font-mono text-[11px] tracking-[0.1em] uppercase text-bp-muted"
+    if (myBet === null) {
+      return (
+        <>
+          <span className={labelClass}>{t("yourBetTitle")}</span>
+          <p className="m-0 flex-1 flex items-center justify-center text-center text-sm text-bp-dim">{t("youWillBetHere")}</p>
+        </>
+      )
+    }
+    // Two-digit numbers are smaller so they stay clear of the diagonal
+    const numberClass = (n: number) =>
+      `font-display font-extrabold leading-[0.9] tabular-nums ${n > 9 ? "text-[50px]" : "text-[76px]"}`
+    return (
+      <div className="relative flex-1">
+        <svg aria-hidden="true" className="absolute inset-0 w-full h-full text-bp-strong">
+          <line x1="14%" y1="84%" x2="86%" y2="16%" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+        <div className="absolute left-0 top-0 flex flex-col items-start gap-2.5">
+          <span className={labelClass}>{t("youBetLabel")}</span>
+          <span className={`${numberClass(myBet)} text-bp-text`}>{myBet}</span>
+        </div>
+        <div className="absolute right-0 bottom-0 flex flex-col items-end gap-2.5">
+          <span className={`${numberClass(myWins)} ${myWins === myBet ? "text-bp-accent" : "text-bp-text"}`}>{myWins}</span>
+          <span className={labelClass}>{t("youTookLabel")}</span>
+        </div>
+      </div>
+    )
+  }
+
   const renderStatusLine = (compact: boolean) => {
     if (!gameStarted || currentRound > totalRounds) return null
     const status = getGameStatus()
@@ -1284,13 +1309,10 @@ export default function GameTable({
     : [...players]
   const SCORE_GROUP_W = 132
   const SCORE_LABEL_W = 44
-  const scoreShownCount = Math.max(1, Math.min(scoreTablePlayerCount, players.length || 1))
-  const scoreWantedWidth = SCORE_LABEL_W + scoreShownCount * SCORE_GROUP_W
-  // 360–440px wide; wider only when the player explicitly shows more than 3 players
-  const scorePanelWidth = scoreShownCount > 3 ? scoreWantedWidth : Math.min(440, Math.max(360, scoreWantedWidth))
+  // On the left/right the panel always fits 3 players (440px); the rest are reached by horizontal scroll
+  const SCORE_SIDE_PLAYERS = 3
+  const scorePanelWidth = Math.max(360, SCORE_LABEL_W + Math.min(SCORE_SIDE_PLAYERS, players.length) * SCORE_GROUP_W)
   const scoreTableMinWidth = SCORE_LABEL_W + orderedPlayers.length * SCORE_GROUP_W
-
-  const isBottomPosition = scoreTablePosition === "bottom"
 
   const renderScoreTable = (compact: boolean) => {
     const cell = compact ? "px-0.5 py-1.5" : "px-[3px] py-[7px]"
@@ -1414,12 +1436,6 @@ export default function GameTable({
     )
   }
 
-  const collapseIcon = isBottomPosition
-    ? (scoreTableExpanded ? <ChevronDown size={15} /> : <ChevronUp size={15} />)
-    : scoreTablePosition === "right"
-      ? (scoreTableExpanded ? <ChevronRight size={15} /> : <ChevronLeft size={15} />)
-      : (scoreTableExpanded ? <ChevronLeft size={15} /> : <ChevronRight size={15} />)
-
   const smallIconBtn = (active = false) =>
     `w-9 h-9 rounded-full border flex items-center justify-center flex-shrink-0 transition-colors ${
       active ? "bg-bp-accent border-bp-accent text-bp-bg" : "border-bp-strong text-bp-text2 hover:text-bp-text hover:border-bp-muted"
@@ -1427,62 +1443,68 @@ export default function GameTable({
   const pillClass = (on: boolean) =>
     `h-8 min-w-[36px] px-3 rounded-full font-mono text-xs transition-colors ${on ? "bg-bp-accent text-bp-bg" : "text-bp-text2 hover:text-bp-text"}`
 
+  // Switches the score table between table and chart; the icon shows what a click opens
+  const scoreViewButton = (
+    <button
+      type="button"
+      onClick={() => setScoreView((v) => (v === "table" ? "chart" : "table"))}
+      className={smallIconBtn()}
+      aria-label={scoreView === "table" ? t("showChart") : t("showTable")}
+      title={scoreView === "table" ? t("showChart") : t("showTable")}
+    >
+      {scoreView === "table" ? <LineChart size={15} /> : <Table2 size={15} />}
+    </button>
+  )
+  const finishedRounds = (safeGameData.scoreTable ?? []).filter(
+    (r) => r.roundId < currentRound || (r.roundId === currentRound && safeGameData.gameOver),
+  )
+  const renderScoreChart = (className: string) => (
+    <ScoreChart
+      players={players}
+      rounds={finishedRounds}
+      totalRounds={totalRounds}
+      currentPlayerName={currentPlayerName}
+      roundText={t("round")}
+      emptyText={t("chartEmpty")}
+      ariaLabel={t("chartLabel")}
+      className={className}
+    />
+  )
+
   const scoreTablePanel = (
     <section
       aria-labelledby="score-title"
-      className={`bg-bp-surface border border-bp-border rounded-[20px] overflow-hidden flex flex-col min-w-0 ${
-        isBottomPosition ? "w-full order-2" : `flex-shrink-0 ${scoreTableExpanded ? "min-h-[420px]" : "self-start"} ${scoreTablePosition === "right" ? "order-2" : "order-0"}`
+      className={`bg-bp-surface border border-bp-border rounded-[20px] overflow-hidden flex flex-col min-w-0 flex-shrink-0 min-h-[420px] ${
+        scoreTablePosition === "right" ? "order-2" : "order-0"
       }`}
-      style={!isBottomPosition && scoreTableExpanded ? { width: scorePanelWidth } : undefined}
+      style={{ width: scorePanelWidth }}
     >
-      <div className={`flex items-center justify-between gap-3 px-[18px] py-4 ${scoreTableExpanded ? "border-b border-bp-border" : ""}`}>
+      <div className="flex items-center justify-between gap-3 px-[18px] py-4 border-b border-bp-border">
         <h2 id="score-title" className="m-0 font-display font-bold text-base whitespace-nowrap">{t("scoreTable")}</h2>
         <span className="flex items-center gap-1.5">
-          {scoreTableExpanded && (
-            <button
-              type="button"
-              onClick={() => setShowScoreSettings((v) => !v)}
-              className={smallIconBtn(showScoreSettings)}
-              aria-label={t("scoreTableSettings")}
-              aria-expanded={showScoreSettings}
-              title={t("scoreTableSettings")}
-            >
-              <SlidersHorizontal size={15} />
-            </button>
-          )}
+          {scoreViewButton}
           <button
             type="button"
-            onClick={() => setScoreTableExpanded((v) => !v)}
-            className={smallIconBtn()}
-            aria-label={scoreTableExpanded ? t("collapse") : t("expand")}
-            title={scoreTableExpanded ? t("collapse") : t("expand")}
+            onClick={() => setShowScoreSettings((v) => !v)}
+            className={smallIconBtn(showScoreSettings)}
+            aria-label={t("scoreTableSettings")}
+            aria-expanded={showScoreSettings}
+            title={t("scoreTableSettings")}
           >
-            {collapseIcon}
+            <SlidersHorizontal size={15} />
           </button>
         </span>
       </div>
 
-      {/* Settings: players shown + position */}
-      {scoreTableExpanded && showScoreSettings && (
+      {/* Settings: position */}
+      {showScoreSettings && (
         <div className="px-[18px] py-3 flex flex-col gap-2.5 border-b border-bp-border">
-          {players.length > 2 && (
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-sm text-bp-text2">{t("playersShown")}</span>
-              <div className="flex gap-1 p-[3px] rounded-full bg-bp-band border border-bp-border">
-                {Array.from({ length: Math.max(0, players.length - 1) }, (_, i) => i + 2).map((n) => (
-                  <button key={n} type="button" aria-pressed={scoreShownCount === n} onClick={() => setScoreTablePlayerCount(n)} className={pillClass(scoreShownCount === n)}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-bp-text2">{t("position")}</span>
             <div className="flex gap-1 p-[3px] rounded-full bg-bp-band border border-bp-border">
-              {(["left", "right", "bottom"] as const).map((pos) => (
+              {(["left", "right"] as const).map((pos) => (
                 <button key={pos} type="button" aria-pressed={scoreTablePosition === pos} onClick={() => setScoreTablePosition(pos)} className={pillClass(scoreTablePosition === pos)}>
-                  {pos === "left" ? t("posLeft") : pos === "right" ? t("posRight") : t("posBottom")}
+                  {pos === "left" ? t("posLeft") : t("posRight")}
                 </button>
               ))}
             </div>
@@ -1490,16 +1512,12 @@ export default function GameTable({
         </div>
       )}
 
-      {scoreTableExpanded && (
-        isBottomPosition ? (
-          <div className="overflow-auto max-h-64">{renderScoreTable(false)}</div>
-        ) : (
-          // Rows scroll inside; the panel itself is as tall as the play column
-          <div className="flex-1 min-h-0 relative">
-            <div className="absolute inset-0 overflow-auto">{renderScoreTable(false)}</div>
-          </div>
-        )
-      )}
+      {/* Rows scroll inside; the panel itself is as tall as the play column */}
+      <div className="flex-1 min-h-0 relative">
+        {scoreView === "chart"
+          ? renderScoreChart("absolute inset-0")
+          : <div className="absolute inset-0 overflow-auto">{renderScoreTable(false)}</div>}
+      </div>
     </section>
   )
 
@@ -1722,9 +1740,9 @@ export default function GameTable({
     const mobileTableWidth = Math.max(0, viewportWidth - 32)
     const slotsWidth = players.length * 56 + Math.max(0, players.length - 1) * 8
     const slotsZoom = Math.min(1, (mobileTableWidth - 32) / Math.max(1, slotsWidth))
-    // Hand: card size is set so that 6 small cards (56px + 6px gap) fill the section width;
-    // fewer cards keep that same size and are centered
-    const handZoom = mobileTableWidth / (6 * 56 + 5 * 6)
+    // Hand: card size is set so that 6 small cards (56px + 6px gap) fill the section's inner width
+    // (minus 6px padding and 1px border a side); fewer cards keep that same size and are centered
+    const handZoom = (mobileTableWidth - 14) / (6 * 56 + 5 * 6)
     const myBetM = currentPlayer && shouldShowBetBanners() && currentPlayer.bet !== null ? currentPlayer.bet : "—"
     const myHitM = !!currentPlayer && currentPlayer.bet !== null && myBetM !== "—" && currentPlayer.roundWins === currentPlayer.bet
 
@@ -1820,12 +1838,12 @@ export default function GameTable({
         )}
 
         {/* Your hand */}
-        <section aria-label={t("yourHand")} className="flex flex-col gap-2">
-          <div className="flex justify-between items-center gap-3 min-w-0">
+        <section aria-label={t("yourHand")} className="flex flex-col gap-2 px-1.5 pt-3 pb-3 bg-bp-surface border border-bp-border rounded-[20px]">
+          <div className="flex justify-between items-center gap-3 px-2 min-w-0">
             <span className="font-mono text-[11px] tracking-[0.1em] uppercase text-bp-muted flex-shrink-0">{t("yourHand")}</span>
             {renderStatusLine(true)}
           </div>
-          <div className="flex justify-center items-end pt-4 min-h-[105px]">
+          <div className="flex justify-center items-end pt-1 min-h-[88px]">
             <div className="flex gap-1.5 items-end" style={currentPlayer?.hand.length ? { zoom: handZoom } : undefined}>
               {renderHand("small", true)}
             </div>
@@ -1836,18 +1854,13 @@ export default function GameTable({
         {/* Score table (mobile) */}
         {safeGameData.scoreTable && safeGameData.scoreTable.length > 0 && (
           <section aria-labelledby="mscore-title" className="bg-bp-surface border border-bp-border rounded-[20px] overflow-hidden">
-            <div className={`flex justify-between items-center px-3.5 py-3 ${scoreTableExpanded ? "border-b border-bp-border" : ""}`}>
+            <div className="flex justify-between items-center px-3.5 py-3 border-b border-bp-border">
               <h2 id="mscore-title" className="m-0 font-display font-bold text-[15px]">{t("scoreTable")}</h2>
-              <button
-                type="button"
-                onClick={() => setScoreTableExpanded(v => !v)}
-                className={smallIconBtn()}
-                aria-label={scoreTableExpanded ? t("collapse") : t("expand")}
-              >
-                {scoreTableExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
+              {scoreViewButton}
             </div>
-            {scoreTableExpanded && <div className="overflow-x-auto">{renderScoreTable(true)}</div>}
+            {scoreView === "chart"
+              ? renderScoreChart("h-[340px]")
+              : <div className="overflow-x-auto">{renderScoreTable(true)}</div>}
           </section>
         )}
 
@@ -1858,25 +1871,37 @@ export default function GameTable({
   // ─── End mobile layout ────────────────────────────────────────────────────────
 
   // ─── Desktop / tablet ────────────────────────────────────────────────────────
-  // Scale the whole layout down when the viewport is narrower than its natural width
+  // Fit to screen: the whole layout is scaled down on small screens and up on big monitors.
+  // Width limit: the layout's natural width
   const PLAY_MIN_WIDTH = 920 // 800px table + room for seats that overhang the rail
   const layoutNaturalWidth =
-    48 + PLAY_MIN_WIDTH + (!isBottomPosition && scoreTableExpanded ? scorePanelWidth + 24 : !isBottomPosition ? 200 : 0)
+    48 + PLAY_MIN_WIDTH + scorePanelWidth + 24
   // ...and when the viewport is shorter than the play column, so the hand stays on screen (e.g. 13" laptops).
   // Natural height: pt-12 + table margins + 400px table + gap + 248px hand row + pb-6.
   // pt-12 leaves room above the top seats for the "Bet placed" tooltip, clear of the header.
-  // With the score table at the bottom the page scrolls anyway, so only width counts there.
   const HEADER_H = 77 // --header-h at md and up
+  // Big monitors: the footer fits on the screen too. 1900, not 1920: a visible scrollbar takes up to 17px of the width.
+  // Same breakpoint as in Footer.tsx, where the in-game footer is 41px tall from this width (+1px for rounding).
+  const footerHeight = viewportWidth >= 1900 ? 42 : 0
   const layoutNaturalHeight =
     48 + (54 - (players.length === 3 || players.length === 5 ? 29 : 0)) + 400 + 52 + 28 + 248 + 24
-  const heightZoom = isBottomPosition ? 1 : Math.max(0.7, (viewportHeight - HEADER_H) / layoutNaturalHeight)
-  const layoutZoom = Math.min(1, viewportWidth / layoutNaturalWidth, heightZoom)
-  // Layout width in its own (unzoomed) pixels: fills the viewport once scaled
-  const layoutWidth = Math.min(1440, viewportWidth / layoutZoom)
-  // Emoji button sits outside the layout, to the right of the hand (bottom-aligned); shown only when the free margin
-  // on the right fits it (16px gap + 48px button), i.e. wide screens with the score table not on the right
-  const rightMargin = Math.max(0, (viewportWidth / layoutZoom - layoutWidth) / 2) + 24
-  const showWebEmojiButton = scoreTablePosition !== "right" && rightMargin >= 64
+  const heightZoom = Math.max(0.5, (viewportHeight - HEADER_H - footerHeight) / layoutNaturalHeight)
+  const MAX_ZOOM = 2.5 // 4K monitor without system scaling
+  const layoutZoom = Math.min(MAX_ZOOM, viewportWidth / layoutNaturalWidth, heightZoom)
+  // Layout width in its own (unzoomed) pixels. 1440 on laptops; on wider monitors it grows up to 1760, because
+  // there the height limits the zoom and the sides would stay empty. 52px a side is always kept free.
+  const availableWidth = viewportWidth / layoutZoom
+  const wideLayoutWidth = Math.min(1760, 1440 + Math.max(0, viewportWidth - 1512) * 0.8, availableWidth - 104)
+  const layoutWidth = Math.min(availableWidth, Math.max(1440, wideLayoutWidth))
+  // The table takes the extra width too (800px on laptops, up to 1040px). With 4 players the side seats hang
+  // 100px over each edge, so the table is narrowed to keep them off the score table.
+  const TABLE_H = 400
+  const playWidth = layoutWidth - 48 - scorePanelWidth - 24
+  const tableWidth = Math.round(Math.min(
+    1040,
+    800 + Math.max(0, layoutWidth - 1440),
+    players.length === 4 ? playWidth - 184 : Infinity,
+  ))
   // Who acts now: the betting player during bets, otherwise the player whose turn it is to play
   const activeTurnName =
     (!safeGameData.allBetsPlaced && typeof safeGameData.currentBettingTurn === "number"
@@ -1912,21 +1937,20 @@ export default function GameTable({
       </div>
 
       <div
-        // When scaled down, lay out at the natural width so the zoomed result fits the viewport
-        style={layoutZoom < 1 ? { zoom: layoutZoom, width: layoutWidth, maxWidth: "none" } : undefined}
-        className={`w-full max-w-[1440px] mx-auto px-6 pt-12 pb-6 flex gap-6 text-bp-text ${isBottomPosition ? "flex-col" : "flex-row items-stretch"}`}
+        style={{ zoom: layoutZoom, width: layoutWidth }}
+        className="mx-auto px-6 pt-12 pb-6 flex flex-row items-stretch gap-6 text-bp-text"
       >
         {scoreTablePanel}
 
         {/* Play column */}
-        <div className={`order-1 min-w-0 flex flex-col gap-7 ${isBottomPosition ? "w-full" : "flex-1"}`} style={{ minWidth: PLAY_MIN_WIDTH }}>
+        <div className="order-1 min-w-0 flex-1 flex flex-col gap-7" style={{ minWidth: PLAY_MIN_WIDTH }}>
           {/* Table with seats */}
           <section
             aria-label={t("tableChip")}
-            className="relative w-[800px] h-[400px] mx-auto overflow-visible flex-shrink-0"
+            className="relative mx-auto overflow-visible flex-shrink-0"
             // Top margin = half a seat minus the highest seat's y, so top seats (centered on the rail)
             // start level with the score table. With 3 or 5 players the top seats sit on the corners (y=29).
-            style={{ marginTop: 54 - (players.length === 3 || players.length === 5 ? 29 : 0), marginBottom: 52 }}
+            style={{ width: tableWidth, height: TABLE_H, marginTop: 54 - (players.length === 3 || players.length === 5 ? 29 : 0), marginBottom: 52 }}
           >
             {/* Rail */}
             <div className="absolute inset-0 rounded-[25%/25%] bg-bp-surface3 border border-bp-strong shadow-[0_30px_80px_rgba(0,0,0,0.55)]" />
@@ -1943,17 +1967,24 @@ export default function GameTable({
             {/* Player seats — current player always at index 0 (bottom center) */}
             {[...players.filter(p => p.name === currentPlayerName), ...players.filter(p => p.name !== currentPlayerName)].map((player, index) => {
               // Seat positions centered on each border segment of the rounded-rect table.
-              // Flat edge centers: bottom (400,400), top (400,0), left (0,200), right (800,200)
-              // Corner arc midpoints (border-radius 200px/100px): TL(59,29) TR(741,29) BL(59,371) BR(741,371)
+              // Corner radii are 25% of each side, so an arc's midpoint is 0.25 * (1 - cos 45°) = 7.32% from the edges.
+              const [midX, midY] = [tableWidth / 2, TABLE_H / 2]
+              const [arcX, arcY] = [Math.round(tableWidth * 0.0732), Math.round(TABLE_H * 0.0732)]
+              const bottom: [number, number] = [midX, TABLE_H]
+              const topCenter: [number, number] = [midX, 0]
+              const topLeft: [number, number] = [arcX, arcY]
+              const topRight: [number, number] = [tableWidth - arcX, arcY]
+              const bottomLeft: [number, number] = [arcX, TABLE_H - arcY]
+              const bottomRight: [number, number] = [tableWidth - arcX, TABLE_H - arcY]
               const seatPositions: Record<number, [number, number][]> = {
-                1: [[400, 400]],
-                2: [[400, 400], [400, 0]],
-                3: [[400, 400], [59, 29], [741, 29]],
-                4: [[400, 400], [0, 200], [400, 0], [800, 200]],
-                5: [[400, 400], [59, 371], [59, 29], [741, 29], [741, 371]],
-                6: [[400, 400], [59, 371], [59, 29], [400, 0], [741, 29], [741, 371]],
+                1: [bottom],
+                2: [bottom, topCenter],
+                3: [bottom, topLeft, topRight],
+                4: [bottom, [0, midY], topCenter, [tableWidth, midY]],
+                5: [bottom, bottomLeft, topLeft, topRight, bottomRight],
+                6: [bottom, bottomLeft, topLeft, topCenter, topRight, bottomRight],
               }
-              const [left, top] = seatPositions[players.length]?.[index] ?? [400, 200]
+              const [left, top] = seatPositions[players.length]?.[index] ?? [midX, midY]
 
               const isCurrentTurn = safeGameData.allBetsPlaced && players[currentTurn]?.name === player.name
               const isBettingTurn =
@@ -1988,6 +2019,17 @@ export default function GameTable({
                     style={{ backgroundColor: seatBgColor }}
                   >
                     {isLeader && <LeaderBadge />}
+                    {/* Your own seat is the emoji button: a click anywhere on it opens the picker */}
+                    {player.name === currentPlayerName && (
+                      <button
+                        type="button"
+                        onClick={() => setShowWebEmojiPanel(true)}
+                        className="absolute inset-0 z-[1] rounded-2xl cursor-pointer outline-none ring-bp-muted focus-visible:ring-2"
+                        aria-label={t("emojiTab")}
+                        aria-expanded={showWebEmojiPanel}
+                        title={t("emojiTab")}
+                      />
+                    )}
                     {/* Top row: avatar + name */}
                     <div className="flex items-center gap-2.5 px-3 pt-2.5 pb-2 min-w-0">
                       <div className="relative rounded-full flex-shrink-0">
@@ -2005,45 +2047,37 @@ export default function GameTable({
                 </div>
               )
             })}
+
+            {/* Emoji picker, right above your seat (which sticks out 54px over the table's bottom edge).
+                Outside the seat: its transform would trap the full-screen click-away layer. */}
+            {showWebEmojiPanel && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setShowWebEmojiPanel(false)} />
+                <div className="absolute bottom-[64px] left-1/2 -translate-x-1/2 z-20 bg-bp-surface2 border border-bp-strong rounded-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] w-[440px]">
+                  <div className="grid grid-cols-10 gap-1">
+                    {EMOJI_LIST.map(emoji => (
+                      <button key={emoji} type="button" onClick={() => { onSendReaction(emoji); setShowWebEmojiPanel(false) }} className="text-2xl rounded-lg p-1 hover:bg-bp-surface3 transition-colors text-center">{emoji}</button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </section>
 
           {/* Bet block + your hand */}
           <section aria-label={t("yourHand")} className="flex flex-wrap gap-4 items-stretch min-h-[248px]">
-            {/* Bet block — fixed width, and the row has a min height, so the hand never changes size when the bet appears */}
+            {/* Bet block — fixed width, and the row has a min height, so the hand never changes size when its content changes */}
             <div
-              className={`w-[212px] flex-shrink-0 rounded-[20px] px-4 py-[18px] flex flex-col gap-3.5 ${
-                showBetControls ? `bg-bp-surface border-2 ${betBlinkEnabled ? "border-bp-accent animate-bet-border" : "border-bp-border"}` : "border-2 border-transparent"
+              className={`w-[212px] flex-shrink-0 rounded-[20px] px-4 py-[18px] flex flex-col gap-3.5 bg-bp-surface border-2 ${
+                showBetControls && betBlinkEnabled ? "border-bp-accent animate-bet-border" : "border-bp-border"
               }`}
             >
-              {showBetControls && renderBetControls(false)}
+              {showBetControls ? renderBetControls(false) : renderBetSummary()}
             </div>
 
             <div
               className="relative flex-[999_1_420px] min-w-0 bg-bp-surface border border-bp-border rounded-[20px] px-5 py-[18px] flex flex-col gap-3.5"
             >
-              {showWebEmojiButton && (
-                <div className="absolute -bottom-px left-[calc(100%+17px)] w-12 h-12">
-                  <button
-                    type="button"
-                    onClick={() => setShowMobileEmojiPanel(v => !v)}
-                    className="w-full h-full rounded-2xl border border-bp-border bg-bp-surface flex items-center justify-center text-xl hover:border-bp-strong active:scale-95 transition"
-                    aria-label={t("emojiTab")}
-                    title={t("emojiTab")}
-                  >😊</button>
-                  {showMobileEmojiPanel && (
-                    <>
-                      <div className="fixed inset-0 z-10" onClick={() => setShowMobileEmojiPanel(false)} />
-                      <div className="absolute bottom-full right-0 mb-2 z-20 bg-bp-surface2 border border-bp-strong rounded-2xl p-2 shadow-[0_24px_60px_rgba(0,0,0,0.6)] w-64">
-                        <div className="grid grid-cols-6 gap-1">
-                          {EMOJI_LIST.map(emoji => (
-                            <button key={emoji} type="button" onClick={() => { onSendReaction(emoji); setShowMobileEmojiPanel(false) }} className="text-2xl rounded-lg p-1 hover:bg-bp-surface3 transition-colors text-center">{emoji}</button>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
               <div className="flex justify-between items-center gap-3 flex-wrap min-w-0">
                 <span className="font-mono text-[11px] tracking-[0.1em] uppercase text-bp-muted">{t("yourHand")}</span>
                 {renderStatusLine(false)}

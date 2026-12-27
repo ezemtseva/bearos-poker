@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
         false,
         false,
         'basic',
-        true,
+        false,
         false
       )
       RETURNING *

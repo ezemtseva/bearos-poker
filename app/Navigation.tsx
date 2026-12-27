@@ -17,7 +17,7 @@ export default function Navigation() {
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-10 h-[var(--header-h)] bg-bp-bg/85 backdrop-blur-md border-b border-bp-border text-bp-text">
-      <div className="relative h-full max-w-[1440px] mx-auto px-4 md:px-8 flex items-center justify-between gap-4">
+      <div className={`relative h-full ${isGame ? "max-w-[max(1440px,92vw)]" : "max-w-[1440px]"} mx-auto px-4 md:px-8 flex items-center justify-between gap-4`}>
         {/* Left: logo */}
         <Link href="/" aria-label={t("appName")} className="flex items-center gap-3 text-bp-text">
           <Logo size={40} />
