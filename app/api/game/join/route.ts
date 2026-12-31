@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { sql } from "@vercel/postgres"
+import { getAccountChartColor } from "@/lib/player-color"
 import type { Player, GameData } from "../../../../types/game"
 
-export const runtime = "edge"
+// Not edge: reading the session (lib/auth) needs Node.js
+export const runtime = "nodejs"
 
 export async function POST(req: NextRequest) {
   const { tableId, playerName, avatar } = await req.json()
@@ -14,6 +16,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    // Before the table is read, so that the time between reading and writing players stays short
+    const chartColor = await getAccountChartColor()
     const result = await sql`
       SELECT * FROM poker_games
       WHERE table_id = ${tableId} AND game_started = false;
@@ -48,6 +52,7 @@ export async function POST(req: NextRequest) {
       roundWins: 0,
       bet: null,
       ...(avatar ? { avatar } : {}),
+      ...(chartColor !== undefined ? { chartColor } : {}),
     }
     players.push(newPlayer)
 

@@ -5,7 +5,7 @@ import type { Player, ScoreTableRow } from "../types/game"
 
 // Same look as the "Season progress" charts on sundaybrosclub.com: smooth 3px lines without dots, hairline
 // horizontal grid, Geist Mono ticks. The first three colors are the club's own; the other three were picked so
-// that neighbours stay apart, also for color-blind players. A color belongs to a seat, not to a place in the ranking.
+// that neighbours stay apart, also for color-blind players. A color belongs to a player, not to a place in the ranking.
 const LINE_COLORS = ["#FF4D6D", "#4C8DFF", "#3DF5A0", "#FFC247", "#C7A6FF", "#FF8A3D"]
 const GRID = "#22252C"
 const ZERO_LINE = "#3A3E47"
@@ -13,6 +13,19 @@ const CURSOR = "#2E323B"
 const TICK = "#9A9DA6"
 const SURFACE = "#121419"
 const MARGIN = { top: 14, right: 14, bottom: 24, left: 42 }
+
+// Some accounts have a permanent color (the first three). At a table with any of them the others get the remaining
+// colors, so that e.g. red always means the same person; without them colors simply go by seat.
+function assignColors(players: Player[]): string[] {
+  const taken = new Set<number>()
+  const slots = players.map(({ chartColor }) => {
+    if (chartColor === undefined || !LINE_COLORS[chartColor] || taken.has(chartColor)) return null
+    taken.add(chartColor)
+    return chartColor
+  })
+  const free = (taken.size ? [3, 4, 5, 0, 1, 2] : [0, 1, 2, 3, 4, 5]).filter((i) => !taken.has(i))
+  return slots.map((slot) => LINE_COLORS[slot ?? free.shift() ?? 0])
+}
 
 interface ScoreChartProps {
   players: Player[] // in seat order
@@ -85,11 +98,14 @@ export default function ScoreChart({
 
   // Everyone starts from 0 before the first round
   const series = useMemo(
-    () => players.map((player, i) => {
-      const values = [0]
-      rounds.forEach((r) => values.push(r.scores[player.name]?.cumulativePoints ?? values[values.length - 1]))
-      return { name: player.name, color: LINE_COLORS[i % LINE_COLORS.length], values }
-    }),
+    () => {
+      const colors = assignColors(players)
+      return players.map((player, i) => {
+        const values = [0]
+        rounds.forEach((r) => values.push(r.scores[player.name]?.cumulativePoints ?? values[values.length - 1]))
+        return { name: player.name, color: colors[i], values }
+      })
+    },
     [players, rounds],
   )
 

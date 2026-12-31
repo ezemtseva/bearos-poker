@@ -9,6 +9,7 @@ export interface Player {
   avatar?: string
   reaction?: { emoji: string; timestamp: number }
   pokerHands?: number
+  chartColor?: number // permanent line color on the score chart (see lib/player-color.ts)
 }
 
 export interface ScoreTableRow {

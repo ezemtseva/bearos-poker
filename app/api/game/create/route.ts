@@ -1,9 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { sql } from "@vercel/postgres"
+import { getAccountChartColor } from "@/lib/player-color"
 import { v4 as uuidv4 } from "uuid"
 import type { Player, GameData } from "@/types/game"
 
-export const runtime = "edge"
+// Not edge: reading the session (lib/auth) needs Node.js
+export const runtime = "nodejs"
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,6 +17,7 @@ export async function POST(req: NextRequest) {
 
     const tableId = uuidv4().slice(0, 8)
 
+    const chartColor = await getAccountChartColor()
     const owner: Player = {
       name: playerName,
       seatNumber: 1,
@@ -24,6 +27,7 @@ export async function POST(req: NextRequest) {
       roundWins: 0,
       bet: null,
       ...(avatar ? { avatar } : {}),
+      ...(chartColor !== undefined ? { chartColor } : {}),
     }
 
     // Update the gameData object to use "basic" as the default game length
